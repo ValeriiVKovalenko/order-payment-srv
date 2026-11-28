@@ -235,7 +235,7 @@ public class PaymentServiceTest {
         assertThat(result).isEmpty();
     }
 
-    @ParameterizedTest(name = "status={0} should be rejected")
+    @ParameterizedTest(name = "status={0} should be accepted")
     @ValueSource(strings = {"SUCCEEDED", "FAILED"})
     void updateStatus_shouldUpdateStatus_whenPaymentExists(String status) {
         Long id = 30L;

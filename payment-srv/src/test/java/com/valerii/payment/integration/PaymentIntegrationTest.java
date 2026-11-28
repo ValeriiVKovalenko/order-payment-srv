@@ -160,7 +160,7 @@ public class PaymentIntegrationTest {
                 .andExpect(jsonPath("$.[1].updatedAt").exists());
     }
 
-    @ParameterizedTest(name = "status={0} should be rejected")
+    @ParameterizedTest(name = "status={0} should be accepted")
     @ValueSource(strings = {"SUCCEEDED", "FAILED"})
     @Sql("/sql/payments/payments-50.sql")
     void updateStatus_shouldReturnNoContent_whenStatusIsValid(String status) throws Exception {
