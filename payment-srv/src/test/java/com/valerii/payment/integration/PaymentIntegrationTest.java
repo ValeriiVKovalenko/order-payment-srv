@@ -1,8 +1,10 @@
 package com.valerii.payment.integration;
 
 import com.valerii.payment.config.TestcontainersConfiguration;
+import com.valerii.payment.exception.DataConsistencyException;
 import com.valerii.payment.model.domain.Payment;
 import com.valerii.payment.model.entity.PaymentEntity;
+import com.valerii.payment.model.entity.PaymentStatusHistoryEntity;
 import com.valerii.payment.model.enums.PaymentStatus;
 import com.valerii.payment.model.request.CreatePaymentRequestDto;
 import com.valerii.payment.model.request.UpdateStatusRequestDto;
@@ -17,6 +19,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -25,11 +28,13 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 
 import static com.valerii.payment.model.PaymentTestData.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.comparesEqualTo;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -49,12 +54,12 @@ public class PaymentIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @Autowired
+    @MockitoSpyBean
     private PaymentRepository paymentRepository;
 
     @AfterEach
     void cleanUp() {
-        jdbcTemplate.execute("TRUNCATE TABLE payments RESTART IDENTITY CASCADE");
+        jdbcTemplate.execute("TRUNCATE TABLE payment_status_history, payments RESTART IDENTITY;");
     }
 
     @Test
@@ -186,5 +191,32 @@ public class PaymentIntegrationTest {
         OffsetDateTime updatedAtAfter= paymentEntityAfter.getUpdatedAt();
 
         assertThat(updatedAtAfter).isAfter(updatedAtBefore);
+    }
+
+    @Test
+    @Sql("/sql/payments/payments-50.sql")
+    void updateStatus_shouldRollbackUpdateStatus_whenSaveStatusHistoryFailed() throws Exception {
+        Long id = 6L;
+        UpdateStatusRequestDto request = UpdateStatusRequestDto.builder()
+                .status("SUCCEEDED")
+                .build();
+
+        PaymentEntity paymentEntityBefore = paymentRepository.findById(id).orElseThrow();
+        String statusBefore = paymentEntityBefore.getStatus();
+        assertThat(statusBefore).isEqualTo(PaymentStatus.PENDING.name());
+
+        doThrow(new DataConsistencyException())
+                .when(paymentRepository).saveStatusHistory(id, statusBefore, request.getStatus());
+
+        mockMvc.perform(patch("/api/v1/payments/{id}/status", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isInternalServerError());
+
+        List<PaymentStatusHistoryEntity> statusHistoryById = paymentRepository.findStatusHistoryById(id);
+        assertThat(statusHistoryById).isEmpty();
+
+        String status = paymentRepository.findStatusById(id).orElseThrow();
+        assertThat(status).isEqualTo(PaymentStatus.PENDING.name());
     }
 }

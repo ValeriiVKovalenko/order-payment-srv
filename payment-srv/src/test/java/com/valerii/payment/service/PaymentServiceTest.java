@@ -248,10 +248,13 @@ public class PaymentServiceTest {
         String newStatus = request.getStatus();
         doNothing().when(paymentRepository).updateStatusById(id, newStatus);
 
+        doNothing().when(paymentRepository).saveStatusHistory(id, statusBefore, newStatus);
+
         paymentService.updateStatus(id, request);
 
         verify(paymentRepository).findStatusById(id);
         verify(paymentRepository).updateStatusById(id, newStatus);
+        verify(paymentRepository).saveStatusHistory(id, statusBefore, newStatus);
     }
 
     @Test
@@ -265,6 +268,7 @@ public class PaymentServiceTest {
 
         verify(paymentRepository, never()).findStatusById(id);
         verify(paymentRepository, never()).updateStatusById(anyLong(), anyString());
+        verify(paymentRepository, never()).saveStatusHistory(anyLong(), any(), any());
     }
 
     @Test
@@ -280,6 +284,7 @@ public class PaymentServiceTest {
 
         verify(paymentRepository).findStatusById(id);
         verify(paymentRepository, never()).updateStatusById(anyLong(), anyString());
+        verify(paymentRepository, never()).saveStatusHistory(anyLong(), any(), any());
     }
 
     @Test
@@ -296,6 +301,7 @@ public class PaymentServiceTest {
 
         verify(paymentRepository).findStatusById(id);
         verify(paymentRepository, never()).updateStatusById(anyLong(), anyString());
+        verify(paymentRepository, never()).saveStatusHistory(anyLong(), any(), any());
     }
 
     @Test
@@ -311,6 +317,7 @@ public class PaymentServiceTest {
 
         verify(paymentRepository).findStatusById(id);
         verify(paymentRepository, never()).updateStatusById(anyLong(), anyString());
+        verify(paymentRepository, never()).saveStatusHistory(anyLong(), any(), any());
     }
 
     @Test

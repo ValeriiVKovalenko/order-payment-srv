@@ -2,10 +2,12 @@ package com.valerii.payment.model;
 
 import com.valerii.payment.model.command.CreatePaymentCommand;
 import com.valerii.payment.model.domain.Payment;
+import com.valerii.payment.model.domain.PaymentStatusHistory;
 import com.valerii.payment.model.entity.PaymentEntity;
 import com.valerii.payment.model.enums.PaymentStatus;
 import com.valerii.payment.model.request.CreatePaymentRequestDto;
 import com.valerii.payment.model.response.PaymentResponseDto;
+import com.valerii.payment.model.response.PaymentStatusHistoryResponseDto;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -53,5 +55,13 @@ public final class PaymentTestData {
         return CreatePaymentCommand.builder()
                 .amount(new BigDecimal("100.00"))
                 .currency("USD");
+    }
+
+    public static PaymentStatusHistory.PaymentStatusHistoryBuilder aPaymentStatusHistoryDomain() {
+        return PaymentStatusHistory.builder();
+    }
+
+    public static PaymentStatusHistoryResponseDto.PaymentStatusHistoryResponseDtoBuilder aPaymentStatusHistoryResponseDto() {
+        return PaymentStatusHistoryResponseDto.builder();
     }
 }

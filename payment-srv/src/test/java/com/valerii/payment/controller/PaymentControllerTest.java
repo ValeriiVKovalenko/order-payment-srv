@@ -6,12 +6,15 @@ import com.valerii.payment.exception.PaymentNotFoundException;
 import com.valerii.payment.exception.exceptionhandler.GlobalExceptionHandler;
 import com.valerii.payment.mapper.PaymentCommandMapper;
 import com.valerii.payment.mapper.PaymentResponseMapper;
+import com.valerii.payment.mapper.PaymentStatusHistoryResponseMapper;
 import com.valerii.payment.model.command.CreatePaymentCommand;
 import com.valerii.payment.model.domain.Payment;
+import com.valerii.payment.model.domain.PaymentStatusHistory;
 import com.valerii.payment.model.enums.PaymentStatus;
 import com.valerii.payment.model.request.CreatePaymentRequestDto;
 import com.valerii.payment.model.request.UpdateStatusRequestDto;
 import com.valerii.payment.model.response.PaymentResponseDto;
+import com.valerii.payment.model.response.PaymentStatusHistoryResponseDto;
 import com.valerii.payment.service.PaymentService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,8 +41,7 @@ import static org.hamcrest.Matchers.*;
 import static org.hamcrest.Matchers.endsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest
@@ -60,6 +62,9 @@ public class PaymentControllerTest {
 
     @MockitoBean
     private PaymentResponseMapper paymentResponseMapper;
+
+    @MockitoBean
+    private PaymentStatusHistoryResponseMapper paymentStatusHistoryResponseMapper;
 
     @Test
     void save_shouldReturnPayment_whenRequestIsValid() throws Exception {
@@ -580,6 +585,77 @@ public class PaymentControllerTest {
                 .andExpect(jsonPath("$.error").value("Conflict"))
                 .andExpect(jsonPath("$.message").value(errorMessage))
                 .andExpect(jsonPath("$.path").value("/api/v1/payments/" + id + "/status"))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
+    @Test
+    void findStatusHistoryById_shouldReturnListOfStatusHistory() throws Exception {
+        Long id = 20L;
+        PaymentStatusHistory statusHistory = aPaymentStatusHistoryDomain()
+                .oldStatus(PaymentStatus.PENDING.name())
+                .newStatus(PaymentStatus.SUCCEEDED.name())
+                .changedAt(OffsetDateTime.of(2026, 11, 30, 0, 0, 0, 0, ZoneOffset.UTC))
+                .build();
+        when(paymentService.findStatusHistoryById(id)).thenReturn(List.of(statusHistory));
+
+        PaymentStatusHistoryResponseDto response = aPaymentStatusHistoryResponseDto()
+                .oldStatus(PaymentStatus.PENDING.name())
+                .newStatus(PaymentStatus.SUCCEEDED.name())
+                .changedAt(OffsetDateTime.of(2026, 11, 30, 0, 0, 0, 0, ZoneOffset.UTC))
+                .build();
+        when(paymentStatusHistoryResponseMapper.toResponseList(List.of(statusHistory))).thenReturn(List.of(response));
+
+        mockMvc.perform(get("/api/v1/payments/{id}/status-history", id))
+                .andExpect(status().isOk())
+
+                .andExpect(jsonPath("$.[0].oldStatus").value(PaymentStatus.PENDING.name()))
+                .andExpect(jsonPath("$.[0].newStatus").value(PaymentStatus.SUCCEEDED.name()))
+                .andExpect(jsonPath("$.[0].changedAt").exists());
+    }
+
+    @Test
+    void findStatusHistoryById_shouldReturnEmptyList() throws Exception {
+        Long id = 20L;
+        when(paymentService.findStatusHistoryById(id)).thenReturn(emptyList());
+
+        when(paymentStatusHistoryResponseMapper.toResponseList(emptyList())).thenReturn(emptyList());
+
+        mockMvc.perform(get("/api/v1/payments/{id}/status-history", id))
+                .andExpect(status().isOk())
+
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void updateStatus_shouldReturnNotFound_whenPaymentIdDoesNotExists() throws Exception {
+        Long id = 20L;
+        doThrow(new PaymentNotFoundException(id))
+                .when(paymentService)
+                .findStatusHistoryById(id);
+        String errorMessage = "Payment with id `" + id + "` not found";
+
+        mockMvc.perform(get("/api/v1/payments/{id}/status-history", id))
+                .andExpect(status().isNotFound())
+
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.error").value("Not Found"))
+                .andExpect(jsonPath("$.message").value(errorMessage))
+                .andExpect(jsonPath("$.path").value("/api/v1/payments/" + id + "/status-history"))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
+    @ParameterizedTest(name = "id={0} should be rejected")
+    @ValueSource(longs = {-1L, 0L})
+    void updateStatus_shouldReturnBadRequest_whenPaymentIdIsNotPositive(Long id) throws Exception {
+        String errorMessage = "id: must be more than 0";
+
+        mockMvc.perform(get("/api/v1/payments/{id}/status-history", id))
+                .andExpect(status().isBadRequest())
+
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value(errorMessage))
+                .andExpect(jsonPath("$.path").value("/api/v1/payments/" + id + "/status-history"))
                 .andExpect(jsonPath("$.timestamp").exists());
     }
 }

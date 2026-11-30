@@ -2,6 +2,7 @@ package com.valerii.payment.repository;
 
 import com.valerii.payment.model.domain.Payment;
 import com.valerii.payment.model.entity.PaymentEntity;
+import com.valerii.payment.model.entity.PaymentStatusHistoryEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -29,6 +30,14 @@ public class PaymentRepositoryImpl implements PaymentRepository {
                 .status(rs.getString("status"))
                 .createdAt(rs.getObject("created_at", OffsetDateTime.class))
                 .updatedAt(rs.getObject("updated_at", OffsetDateTime.class))
+                .build();
+    };
+
+    private static final RowMapper<PaymentStatusHistoryEntity> PAYMENT_STATUS_HISTORY_ROW_MAPPER = (rs, rowNum) -> {
+        return PaymentStatusHistoryEntity.builder()
+                .oldStatus(rs.getString("old_status"))
+                .newStatus(rs.getString("new_status"))
+                .changedAt(rs.getObject("changed_at", OffsetDateTime.class))
                 .build();
     };
 
@@ -101,5 +110,43 @@ public class PaymentRepositoryImpl implements PaymentRepository {
                 WHERE id = :id
                 """;
         jdbcTemplate.update(sql, params);
+    }
+
+    @Override
+    public void saveStatusHistory(Long id, String oldStatus, String newStatus) {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("paymentId", id)
+                .addValue("oldStatus", oldStatus)
+                .addValue("newStatus", newStatus);
+        String sql = """
+                INSERT INTO payment_status_history(payment_id, old_status, new_status)
+                VALUES(:paymentId, :oldStatus, :newStatus)
+                """;
+        jdbcTemplate.update(sql, params);
+    }
+
+    @Override
+    public boolean existsById(Long id) {
+        MapSqlParameterSource params = new MapSqlParameterSource("id", id);
+        String sql = """
+                SELECT EXISTS (
+                                SELECT 1
+                                FROM payments
+                                WHERE id = :id
+                            )
+                """;
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(sql, params, Boolean.class));
+    }
+
+    @Override
+    public List<PaymentStatusHistoryEntity> findStatusHistoryById(Long id) {
+        MapSqlParameterSource params = new MapSqlParameterSource("id", id);
+        String sql = """
+                SELECT old_status, new_status, changed_at
+                FROM payment_status_history
+                WHERE payment_id = :id
+                ORDER BY changed_at DESC, id DESC
+                """;
+        return jdbcTemplate.query(sql, params, PAYMENT_STATUS_HISTORY_ROW_MAPPER);
     }
 }

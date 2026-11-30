@@ -3,14 +3,17 @@ package com.valerii.payment.repository;
 import com.valerii.payment.config.TestcontainersConfiguration;
 import com.valerii.payment.model.domain.Payment;
 import com.valerii.payment.model.entity.PaymentEntity;
+import com.valerii.payment.model.entity.PaymentStatusHistoryEntity;
 import com.valerii.payment.model.enums.PaymentStatus;
-import lombok.SneakyThrows;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 
@@ -23,6 +26,7 @@ import static com.valerii.payment.model.PaymentTestData.aPaymentDomain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -36,7 +40,7 @@ public class PaymentIntegrationRepositoryTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.execute("TRUNCATE TABLE payments RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE TABLE payment_status_history, payments RESTART IDENTITY;");
     }
 
     @Test
@@ -174,5 +178,79 @@ public class PaymentIntegrationRepositoryTest {
 
         assertThat(after.getStatus()).isEqualTo(newStatus);
         assertThat(after.getUpdatedAt()).isAfter(updatedAtBefore);
+    }
+
+    @ParameterizedTest(name = "newStatus={0} should be rejected")
+    @ValueSource(strings = {"SUCCEEDED", "FAILED"})
+    void saveStatusHistory_shouldSaveStatusHistory_whenPaymentExistsAndStatusValid() {
+        Payment domain = aPaymentDomain()
+                .orderId(1L)
+                .amount(new BigDecimal("200.00"))
+                .currency("USD")
+                .build();
+        PaymentEntity entity = paymentRepository.save(domain);
+        Long id = entity.getId();
+        String oldStatus = entity.getStatus();
+        String newStatus = PaymentStatus.SUCCEEDED.name();
+        paymentRepository.saveStatusHistory(id, oldStatus, newStatus);
+
+        List<PaymentStatusHistoryEntity> resultList = paymentRepository.findStatusHistoryById(id);
+
+        assertThat(resultList).hasSize(1);
+        PaymentStatusHistoryEntity result = resultList.getFirst();
+
+        assertThat(result).isNotNull();
+        assertThat(result.getOldStatus()).isEqualTo(oldStatus);
+        assertThat(result.getNewStatus()).isEqualTo(newStatus);
+        assertThat(result.getChangedAt()).isNotNull();
+    }
+
+    @ParameterizedTest(name = "status={0} should be rejected")
+    @CsvSource({
+            "PENDING, PENDING, status_history_no_same_status_chk",
+            "UNKNOWN, SUCCEEDED, status_history_old_status_valid_chk",
+            "PENDING, UNKNOWN, status_history_new_status_valid_chk"
+    })
+    void saveStatusHistory_shouldThrowException_whenCheckOldStatusFailed(String oldStatus, String newStatus, String constraint) {
+        Payment domain = aPaymentDomain()
+                .orderId(1L)
+                .amount(new BigDecimal("200.00"))
+                .currency("USD")
+                .build();
+        PaymentEntity entity = paymentRepository.save(domain);
+        Long id = entity.getId();
+
+        DataIntegrityViolationException ex = assertThrows(DataIntegrityViolationException.class,
+                () -> paymentRepository.saveStatusHistory(id, oldStatus, newStatus));
+
+        assertThat(ex.getMostSpecificCause().getMessage()).contains(constraint);
+    }
+
+    @Test
+    void saveStatusHistory_shouldThrowException_whenPaymentIdNotExists() {
+        Long invalidPaymentId = -100L;
+        String oldStatus = PaymentStatus.PENDING.name();
+        String newStatus = PaymentStatus.SUCCEEDED.name();
+        String errorMessage = "fk_payments_payment_status_history";
+
+        DataIntegrityViolationException ex = assertThrows(DataIntegrityViolationException.class,
+                () -> paymentRepository.saveStatusHistory(invalidPaymentId, oldStatus, newStatus));
+
+        assertThat(ex.getMostSpecificCause().getMessage()).contains(errorMessage);
+    }
+
+    @Test
+    void findStatusHistoryById_shouldReturnEmptyList_whenPaymentExists() {
+        Payment domain = aPaymentDomain()
+                .orderId(1L)
+                .amount(new BigDecimal("200.00"))
+                .currency("USD")
+                .build();
+        PaymentEntity entity = paymentRepository.save(domain);
+        Long id = entity.getId();
+
+        List<PaymentStatusHistoryEntity> resultList = paymentRepository.findStatusHistoryById(id);
+
+        assertThat(resultList).isEmpty();
     }
 }

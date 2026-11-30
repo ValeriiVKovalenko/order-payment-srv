@@ -4,9 +4,12 @@ import com.valerii.payment.exception.DataConsistencyException;
 import com.valerii.payment.exception.PaymentNotFoundException;
 import com.valerii.payment.exception.InvalidPaymentStatusException;
 import com.valerii.payment.mapper.PaymentDomainMapper;
+import com.valerii.payment.mapper.PaymentStatusHistoryMapper;
 import com.valerii.payment.model.command.CreatePaymentCommand;
 import com.valerii.payment.model.domain.Payment;
+import com.valerii.payment.model.domain.PaymentStatusHistory;
 import com.valerii.payment.model.entity.PaymentEntity;
+import com.valerii.payment.model.entity.PaymentStatusHistoryEntity;
 import com.valerii.payment.model.enums.PaymentStatus;
 import com.valerii.payment.model.request.UpdateStatusRequestDto;
 import com.valerii.payment.repository.PaymentRepository;
@@ -25,6 +28,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final PaymentDomainMapper paymentDomainMapper;
+    private final PaymentStatusHistoryMapper paymentStatusHistoryMapper;
 
     @Override
     public Payment save(CreatePaymentCommand request) {
@@ -68,5 +72,17 @@ public class PaymentServiceImpl implements PaymentService {
         PaymentStatus.validateTransitionTo(validOldPaymentStatus.get(), validNewPaymentStatus);
 
         paymentRepository.updateStatusById(id, validNewPaymentStatus.name());
+        paymentRepository.saveStatusHistory(id, validOldPaymentStatus.get().name(), validNewPaymentStatus.name());
+    }
+
+    @Override
+    public List<PaymentStatusHistory> findStatusHistoryById(Long id) {
+        boolean isPaymentExists = paymentRepository.existsById(id);
+        if (!isPaymentExists) {
+            throw new PaymentNotFoundException(id);
+        }
+
+        List<PaymentStatusHistoryEntity> paymentStatusHistoryEntities = paymentRepository.findStatusHistoryById(id);
+        return paymentStatusHistoryMapper.toDomainList(paymentStatusHistoryEntities);
     }
 }
