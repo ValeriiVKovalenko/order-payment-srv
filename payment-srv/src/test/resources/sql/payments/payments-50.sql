@@ -1,4 +1,4 @@
-TRUNCATE TABLE payments RESTART IDENTITY;
+TRUNCATE TABLE payment_status_history, payments RESTART IDENTITY;
 
 INSERT INTO payments (order_id, amount, currency, status, created_at, updated_at)
 WITH orders AS (
@@ -37,3 +37,13 @@ END                                                        AS updated_at
 FROM scenarios AS s
 CROSS JOIN LATERAL unnest(s.attempts) WITH ORDINALITY AS a(status, attempt_no)
 ORDER BY created_at, s.order_id;
+
+INSERT INTO payment_status_history (payment_id, old_status, new_status, changed_at)
+SELECT
+    p.id,
+    'PENDING',
+    p.status,
+    p.updated_at
+FROM payments AS p
+WHERE p.status <> 'PENDING'
+ORDER BY p.updated_at, p.id;

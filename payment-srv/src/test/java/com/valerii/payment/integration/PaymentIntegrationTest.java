@@ -3,10 +3,12 @@ package com.valerii.payment.integration;
 import com.valerii.payment.config.TestcontainersConfiguration;
 import com.valerii.payment.model.domain.Payment;
 import com.valerii.payment.model.entity.PaymentEntity;
+import com.valerii.payment.model.entity.PaymentStatusHistoryEntity;
 import com.valerii.payment.model.enums.PaymentStatus;
 import com.valerii.payment.model.request.CreatePaymentRequestDto;
 import com.valerii.payment.model.request.UpdateStatusRequestDto;
 import com.valerii.payment.repository.PaymentRepository;
+import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -15,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
@@ -25,11 +28,13 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 
 import static com.valerii.payment.model.PaymentTestData.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.comparesEqualTo;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -54,7 +59,7 @@ public class PaymentIntegrationTest {
 
     @AfterEach
     void cleanUp() {
-        jdbcTemplate.execute("TRUNCATE TABLE payments RESTART IDENTITY CASCADE");
+        jdbcTemplate.execute("TRUNCATE TABLE payment_status_history, payments RESTART IDENTITY;");
     }
 
     @Test
@@ -186,5 +191,48 @@ public class PaymentIntegrationTest {
         OffsetDateTime updatedAtAfter= paymentEntityAfter.getUpdatedAt();
 
         assertThat(updatedAtAfter).isAfter(updatedAtBefore);
+    }
+
+    @Test
+    @Sql("/sql/payments/payments-50.sql")
+    void updateStatus_shouldRollbackUpdateStatus_whenSaveStatusHistoryFailed() throws Exception {
+        UpdateStatusRequestDto request = UpdateStatusRequestDto.builder()
+                .status("SUCCEEDED")
+                .build();
+
+        Payment domain = aPaymentDomain()
+                .orderId(10L)
+                .amount(new BigDecimal("350.00"))
+                .status(PaymentStatus.PENDING)
+                .currency("USD")
+                .build();
+        PaymentEntity entity = paymentRepository.save(domain);
+        Long id = entity.getId();
+
+        String sql = """
+                INSERT INTO payment_status_history(payment_id, old_status, new_status)
+                VALUES (?, 'PENDING', 'SUCCEEDED')
+                """;
+        jdbcTemplate.update(sql, id);
+        jdbcTemplate.execute("SELECT setval('public.payment_status_history_id_seq', 49, false);");
+
+        PaymentEntity paymentEntityBefore = paymentRepository.findById(id).orElseThrow();
+        String statusBefore = paymentEntityBefore.getStatus();
+        assertThat(statusBefore).isEqualTo(PaymentStatus.PENDING.name());
+
+        int historyBefore = paymentRepository.findStatusHistoryById(id).size();
+
+        ServletException ex = assertThrows(ServletException.class, () ->
+                mockMvc.perform(patch("/api/v1/payments/{id}/status", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request))));
+
+        assertThat(ex.getCause()).isInstanceOf(DuplicateKeyException.class);
+
+        List<PaymentStatusHistoryEntity> after = paymentRepository.findStatusHistoryById(id);
+        assertThat(after).hasSize(historyBefore);
+
+        String statusAfter = paymentRepository.findStatusById(id).orElseThrow();
+        assertThat(statusAfter).isEqualTo(statusBefore);
     }
 }

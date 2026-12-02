@@ -2,11 +2,14 @@ package com.valerii.payment.controller;
 
 import com.valerii.payment.mapper.PaymentCommandMapper;
 import com.valerii.payment.mapper.PaymentResponseMapper;
+import com.valerii.payment.mapper.PaymentStatusHistoryResponseMapper;
 import com.valerii.payment.model.command.CreatePaymentCommand;
 import com.valerii.payment.model.domain.Payment;
+import com.valerii.payment.model.domain.PaymentStatusHistory;
 import com.valerii.payment.model.request.CreatePaymentRequestDto;
 import com.valerii.payment.model.request.UpdateStatusRequestDto;
 import com.valerii.payment.model.response.PaymentResponseDto;
+import com.valerii.payment.model.response.PaymentStatusHistoryResponseDto;
 import com.valerii.payment.service.PaymentService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -25,6 +28,15 @@ public class PaymentController {
     private final PaymentService paymentService;
     private final PaymentResponseMapper paymentResponseMapper;
     private final PaymentCommandMapper paymentCommandMapper;
+    private final PaymentStatusHistoryResponseMapper paymentStatusHistoryResponseMapper;
+
+    @GetMapping("/{id}/status-history")
+    public ResponseEntity<List<PaymentStatusHistoryResponseDto>> findStatusHistoryById(
+            @PathVariable @Positive(message = "must be more than 0") Long id
+    ) {
+        List<PaymentStatusHistory> statusHistoryList = paymentService.findStatusHistoryById(id);
+        return ResponseEntity.ok(paymentStatusHistoryResponseMapper.toResponseList(statusHistoryList));
+    }
 
     @PatchMapping("/{id}/status")
     ResponseEntity<Void> updateStatus(@PathVariable @Positive(message = "must be more than 0") Long id,

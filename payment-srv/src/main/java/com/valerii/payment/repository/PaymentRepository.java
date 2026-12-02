@@ -2,6 +2,7 @@ package com.valerii.payment.repository;
 
 import com.valerii.payment.model.domain.Payment;
 import com.valerii.payment.model.entity.PaymentEntity;
+import com.valerii.payment.model.entity.PaymentStatusHistoryEntity;
 
 import java.util.List;
 import java.util.Optional;
@@ -16,4 +17,10 @@ public interface PaymentRepository {
     Optional<String> findStatusById(Long id);
 
     void updateStatusById(Long id, String status);
+
+    void saveStatusHistory(Long id, String oldStatus, String newStatus);
+
+    boolean existsById(Long id);
+
+    List<PaymentStatusHistoryEntity> findStatusHistoryById(Long id);
 }
