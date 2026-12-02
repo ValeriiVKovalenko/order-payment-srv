@@ -411,7 +411,7 @@ Flyway migrations находятся в `payment-srv/src/main/resources/db/migra
 - `PaymentIntegrationTest` — integration tests сценариев работы с платежами, включая создание, получение, изменение статуса и получение истории статусов;
 - `PaymentTestData` — тестовые данные;
 - `PaymentServiceConcurrencyIntegrationTest` — проверка конкурентного изменения статуса платежа;
-- repository tests покрывают сохранение и чтение истории статусов, включая сортировку `changed_at DESC, id DESC`;
+- repository tests покрывают сохранение и чтение истории статусов;
 - проверяются допустимые переходы `PENDING → SUCCEEDED` и `PENDING → FAILED`;
 - проверяются идемпотентные вызовы, запрещённые переходы, отсутствие записи истории при создании платежа и при отсутствии реального изменения статуса;
 - integration test проверяет rollback изменения `payments`, если сохранение записи в `payment_status_history` завершается ошибкой;
