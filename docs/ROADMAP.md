@@ -1,6 +1,6 @@
 # ROADMAP — order-payment-srv
 
-**Дата сверки:** 2026-11-27  
+**Дата сверки:** 2026-12-02  
 **Источник фактического состояния:** ветка `develop` и история Pull Requests репозитория.
 
 > Для задач, выполнявшихся в рамках согласованного PR workflow, статус `Done` означает, что соответствующий PR влит в `develop`. Исторические исключения для TASK-0 и TASK-1 указаны отдельно в таблице и правилах ниже. Merge не является подтверждением успешного запуска тестов в рамках последующего аудита.
@@ -29,7 +29,8 @@
 | TASK-17 | Retrieve a payment by ID via REST API | Done | PR #17, merged 2026-11-25 |
 | TASK-18 | Retrieve payments by Order ID via REST API | Done | PR #18, merged 2026-11-26 |
 | TASK-19 | Organize Project Documentation| Done | PR #19, merged 2026-11-27 |
-| TASK-20 | Update Payment Status via REST API| Done | PR #20, merged 2026-11-28|
+| TASK-20 | Update Payment Status via REST API | Done | PR #20, merged 2026-11-28 |
+| TASK-21 | Payment status history | Done | PR #22, merged 2026-12-02 |
 
 ### Историческое исключение: TASK-1
 
@@ -43,12 +44,12 @@ PR #1 не был влит в `develop` и не является подтвер�
 
 ## Текущее состояние
 
-После TASK-19 в `develop` присутствуют два Spring Boot сервиса:
+После TASK-21 в `develop` присутствуют два Spring Boot сервиса:
 
 - `order-srv` — API создания и управления заказами, включая получение списка, фильтрацию, пагинацию, переходы статусов и историю статусов;
-- `payment-srv` — persistence платежей и REST API создания и чтения платежей по ID платежа и ID заказа.
+- `payment-srv` — persistence платежей, REST API создания и чтения платежей по ID платежа и ID заказа, изменения статуса платежа и получения истории его изменений.
 
-Также настроен GitHub Actions CI workflow, выполняющий `./gradlew clean build` для соответствующих push и pull request событий.
+Для `payment-srv` история статусов сохраняется в `payment_status_history` в одной транзакции с изменением статуса платежа. Также настроен GitHub Actions CI workflow, выполняющий `./gradlew clean build` для соответствующих push и pull request событий.
 
 Следующие задачи и их Task ID не назначены этим документом. Они должны быть отдельно обсуждены и согласованы.
 
