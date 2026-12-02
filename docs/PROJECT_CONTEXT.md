@@ -1,9 +1,9 @@
 # PROJECT CONTEXT — order-payment-srv
 
-**Дата сверки:** 2026-11-28  
+**Дата сверки:** 2026-12-02  
 **Репозиторий:** https://github.com/ValeriiVKovalenko/order-payment-srv  
 **Ветка для проверки фактической реализации:** `develop`  
-**Состояние:** после TASK-20
+**Состояние:** после TASK-21
 
 > Документ фиксирует состояние, подтверждённое по коду и конфигурации `develop` на дату сверки. При последующей работе сначала проверяй актуальный код. Наличие merged PR или тестовых классов не означает, что тесты повторно запускались в рамках аудита.
 
@@ -229,10 +229,12 @@ payment-srv — отдельное Spring Boot приложение с собс�
 Основные компоненты:
 
 - `controller/PaymentController` — REST endpoints;
-- `service/PaymentService`, `PaymentServiceImpl` — use cases создания и получения платежей;
-- `repository/PaymentRepository`, `PaymentRepositoryImpl` — persistence через `NamedParameterJdbcTemplate`;
+- `service/PaymentService`, `PaymentServiceImpl` — use cases создания платежа, получения платежей, изменения статуса и получения истории статусов;
+- `repository/PaymentRepository`, `PaymentRepositoryImpl` — persistence платежей и истории статусов через `NamedParameterJdbcTemplate`;
 - `model/domain/Payment` — доменная модель;
-- `model/entity/PaymentEntity` — persistence-модель;
+- `model/entity/PaymentEntity` — persistence-модель платежа;
+- `model/entity/PaymentStatusHistoryEntity` — persistence-модель записи истории статуса;
+- `model/domain/PaymentStatusHistory` — доменная модель записи истории статуса;
 - `model/enums/PaymentStatus` — статусы платежа;
 - `model/command/CreatePaymentCommand` — команда создания;
 - `model/request`, `model/response` — REST DTO;
@@ -281,15 +283,18 @@ payment-srv — отдельное Spring Boot приложение с собс�
 
 - `save(Payment payment)` — сохраняет платёж и возвращает `PaymentEntity`;
 - `findById(Long id)` — возвращает `Optional<PaymentEntity>`;
-- `findAllByOrderId(Long orderId)` — возвращает список платежей заказа.
-- `findStatusById(Long id)` — читает текущий статус платежа с блокировкой строки через `SELECT ... FOR UPDATE`.
-- `updateStatusById(Long id, String status)` — обновляет статус платежа и updated_at.
+- `findAllByOrderId(Long orderId)` — возвращает список платежей заказа;
+- `findStatusById(Long id)` — читает текущий статус платежа с блокировкой строки через `SELECT ... FOR UPDATE`;
+- `updateStatusById(Long id, String status)` — обновляет статус платежа и `updated_at`;
+- `saveStatusHistory(Long id, String oldStatus, String newStatus)` — сохраняет запись о реальном изменении статуса;
+- `existsById(Long id)` — проверяет существование платежа;
+- `findStatusHistoryById(Long id)` — возвращает список записей истории статусов платежа.
 
-Изменение статуса выполняется в транзакции. Чтение текущего статуса и последующее обновление защищены блокировкой строки.
+Изменение статуса выполняется в транзакции. Чтение текущего статуса и последующее обновление защищены блокировкой строки. При реальном изменении статуса обновление `payments` и вставка записи в `payment_status_history` выполняются в одной транзакции. Повторная установка текущего статуса завершается без UPDATE и без INSERT истории.
 
-Реализация использует `NamedParameterJdbcTemplate` и PostgreSQL SQL. Для вставки используется `INSERT ... RETURNING`, чтобы получить запись с generated ID и временными полями.
+Реализация использует `NamedParameterJdbcTemplate` и PostgreSQL SQL. Для вставки платежа используется `INSERT ... RETURNING`, чтобы получить запись с generated ID и временными полями.
 
-Список платежей сортируется по `created_at DESC, id DESC`.
+Список платежей сортируется по `created_at DESC, id DESC`. История статусов сортируется по `changed_at DESC, id DESC`.
 
 ### 7.3. REST API `payment-srv`
 
@@ -301,6 +306,7 @@ payment-srv — отдельное Spring Boot приложение с собс�
 | GET | `/api/v1/payments/{id}` | Получить платёж по ID |
 | GET | `/api/v1/payments?orderId={orderId}` | Получить платежи по ID заказа |
 | PATCH | `/api/v1/payments/{id}/status` | Изменить статус платежа |
+| GET | `/api/v1/payments/{id}/status-history` | Получить историю изменения статусов платежа |
 
 **Создание платежа**
 
@@ -333,7 +339,17 @@ payment-srv — отдельное Spring Boot приложение с собс�
 
 Успешное изменение возвращает `204 No Content`.
 
-Повторная установка текущего статуса также возвращает `204 No Content`, при этом SQL UPDATE не выполняется.
+Повторная установка текущего статуса также возвращает `204 No Content`, при этом SQL UPDATE и запись в историю не выполняются.
+
+**История статусов платежа**
+
+`GET /api/v1/payments/{id}/status-history` возвращает историю изменения статусов указанного платежа. Элемент ответа содержит `oldStatus`, `newStatus` и `changedAt`; внутренние `id` записи истории и `paymentId` в response DTO не включаются.
+
+- существующий платёж без истории — `200 OK` с пустым массивом;
+- несуществующий платёж — `404 Not Found`;
+- некорректный ID — `400 Bad Request`.
+
+Записи возвращаются в порядке `changed_at DESC, id DESC`.
 
 ### 7.4. HTTP error mapping
 
@@ -351,7 +367,8 @@ payment-srv — отдельное Spring Boot приложение с собс�
 Flyway migrations находятся в `payment-srv/src/main/resources/db/migration`:
 
 - `V1__init_payment_schema.sql` — начальная таблица `health_check`;
-- `V2__payments_schema.sql` — таблица `payments` и индекс по `order_id`.
+- `V2__payments_schema.sql` — таблица `payments` и индекс по `order_id`;
+- `V3__payment_status_history.sql` — таблица `payment_status_history`, ограничения целостности и индекс по `payment_id`.
 
 Таблица `payments` содержит:
 
@@ -364,6 +381,16 @@ Flyway migrations находятся в `payment-srv/src/main/resources/db/migra
 - `updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()`.
 
 Для `order_id` создан индекс `payments_order_id_index`.
+
+Таблица `payment_status_history` содержит:
+
+- `id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY`;
+- `payment_id BIGINT NOT NULL` — FK на `payments(id)`;
+- `old_status VARCHAR(20) NOT NULL`;
+- `new_status VARCHAR(20) NOT NULL`;
+- `changed_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()`.
+
+Для `payment_id` создан индекс. CHECK constraints ограничивают значения `old_status` и `new_status` допустимыми статусами платежа и запрещают запись перехода, в котором старый и новый статусы совпадают. FK не задаёт `ON DELETE CASCADE`, поэтому наличие записей истории препятствует удалению соответствующего платежа.
 
 В таблице `payments` нет FK на `orders`: сервисы используют разные базы данных. Наличие `orderId` в платеже само по себе не означает, что `payment-srv` проверяет существование заказа через базу `order_db`.
 
@@ -381,15 +408,17 @@ Flyway migrations находятся в `payment-srv/src/main/resources/db/migra
 - `PaymentIntegrationRepositoryTest` — integration tests repository;
 - `PaymentControllerTest` — REST endpoints и validation;
 - `PaymentServiceTest` — service layer;
-- `PaymentIntegrationTest` —  integration tests сценариев работы с платежами, включая создание, получение, изменение статуса и проверку допустимых переходов;
+- `PaymentIntegrationTest` — integration tests сценариев создания, получения платежей и изменения статуса;
 - `PaymentTestData` — тестовые данные;
 - `PaymentServiceConcurrencyIntegrationTest` — проверка конкурентного изменения статуса платежа;
--  проверяются допустимые переходы PENDING → SUCCEEDED и PENDING → FAILED;
--  проверяются идемпотентные вызовы и запрещённые переходы;
--  concurrency test использует PostgreSQL Testcontainers для проверки поведения при конкурентном изменении статуса.
+- repository tests покрывают сохранение и чтение истории статусов;
+- проверяются допустимые переходы `PENDING → SUCCEEDED` и `PENDING → FAILED`;
+- проверяются идемпотентные вызовы, запрещённые переходы, отсутствие записи истории при создании платежа и при отсутствии реального изменения статуса;
+- integration test проверяет rollback изменения `payments`, если сохранение записи в `payment_status_history` завершается ошибкой;
+- concurrency test использует PostgreSQL Testcontainers для проверки поведения при конкурентном изменении статуса.
 - `TestcontainersConfiguration` — конфигурация PostgreSQL Testcontainers.
 
-В описание механизма завершения executor не добавляю утверждение о гарантированном завершении потоков при прерывании: реализация восстанавливает interrupt flag после shutdownNow(), но повторного ожидания завершения в этом сценарии нет.
+
 
 Для integration tests используется PostgreSQL 16 через Testcontainers.
 
