@@ -408,7 +408,7 @@ Flyway migrations находятся в `payment-srv/src/main/resources/db/migra
 - `PaymentIntegrationRepositoryTest` — integration tests repository;
 - `PaymentControllerTest` — REST endpoints и validation;
 - `PaymentServiceTest` — service layer;
-- `PaymentIntegrationTest` — integration tests сценариев работы с платежами, включая создание, получение, изменение статуса и получение истории статусов;
+- `PaymentIntegrationTest` — integration tests сценариев создания, получения платежей и изменения статуса;
 - `PaymentTestData` — тестовые данные;
 - `PaymentServiceConcurrencyIntegrationTest` — проверка конкурентного изменения статуса платежа;
 - repository tests покрывают сохранение и чтение истории статусов;
