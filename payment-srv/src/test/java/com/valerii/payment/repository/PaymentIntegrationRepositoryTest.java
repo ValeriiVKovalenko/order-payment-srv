@@ -180,9 +180,9 @@ public class PaymentIntegrationRepositoryTest {
         assertThat(after.getUpdatedAt()).isAfter(updatedAtBefore);
     }
 
-    @ParameterizedTest(name = "newStatus={0} should be rejected")
+    @ParameterizedTest(name = "newStatus={0} should be accepted")
     @ValueSource(strings = {"SUCCEEDED", "FAILED"})
-    void saveStatusHistory_shouldSaveStatusHistory_whenPaymentExistsAndStatusValid() {
+    void saveStatusHistory_shouldSaveStatusHistory_whenPaymentExistsAndStatusValid(String status) {
         Payment domain = aPaymentDomain()
                 .orderId(1L)
                 .amount(new BigDecimal("200.00"))
@@ -191,8 +191,7 @@ public class PaymentIntegrationRepositoryTest {
         PaymentEntity entity = paymentRepository.save(domain);
         Long id = entity.getId();
         String oldStatus = entity.getStatus();
-        String newStatus = PaymentStatus.SUCCEEDED.name();
-        paymentRepository.saveStatusHistory(id, oldStatus, newStatus);
+        paymentRepository.saveStatusHistory(id, oldStatus, status);
 
         List<PaymentStatusHistoryEntity> resultList = paymentRepository.findStatusHistoryById(id);
 
@@ -201,7 +200,7 @@ public class PaymentIntegrationRepositoryTest {
 
         assertThat(result).isNotNull();
         assertThat(result.getOldStatus()).isEqualTo(oldStatus);
-        assertThat(result.getNewStatus()).isEqualTo(newStatus);
+        assertThat(result.getNewStatus()).isEqualTo(status);
         assertThat(result.getChangedAt()).isNotNull();
     }
 
