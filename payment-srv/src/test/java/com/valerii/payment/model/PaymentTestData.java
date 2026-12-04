@@ -1,6 +1,7 @@
 package com.valerii.payment.model;
 
 import com.valerii.payment.model.command.CreatePaymentCommand;
+import com.valerii.payment.model.domain.PageData;
 import com.valerii.payment.model.domain.Payment;
 import com.valerii.payment.model.domain.PaymentStatusHistory;
 import com.valerii.payment.model.entity.PaymentEntity;
@@ -12,6 +13,7 @@ import com.valerii.payment.model.response.PaymentStatusHistoryResponseDto;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 
 public final class PaymentTestData {
 
@@ -63,5 +65,16 @@ public final class PaymentTestData {
 
     public static PaymentStatusHistoryResponseDto.PaymentStatusHistoryResponseDtoBuilder aPaymentStatusHistoryResponseDto() {
         return PaymentStatusHistoryResponseDto.builder();
+    }
+
+    public static PageData.PageDataBuilder<Payment> aPaymentPageData(List<Payment> payments) {
+        return PageData.<Payment>builder()
+                .content(payments)
+                .page(0)
+                .size(20)
+                .totalElements(0L)
+                .totalPages(1L)
+                .hasPrevious(false)
+                .hasNext(false);
     }
 }

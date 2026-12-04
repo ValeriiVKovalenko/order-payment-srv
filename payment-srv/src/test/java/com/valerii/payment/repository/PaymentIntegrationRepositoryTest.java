@@ -5,6 +5,7 @@ import com.valerii.payment.model.domain.Payment;
 import com.valerii.payment.model.entity.PaymentEntity;
 import com.valerii.payment.model.entity.PaymentStatusHistoryEntity;
 import com.valerii.payment.model.enums.PaymentStatus;
+import com.valerii.payment.model.filter.PaymentFilterDto;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -120,13 +121,20 @@ public class PaymentIntegrationRepositoryTest {
     void findAllByOrderId_shouldReturnAllPayments_whenMultiplePaymentsExist() {
         //given
         Long orderId = 1L;
+        Integer size = 20;
+        Long offset = 0L;
+        PaymentFilterDto filter = PaymentFilterDto.builder()
+                .orderId(orderId)
+                .status(PaymentStatus.PENDING.name())
+                .build();
+
         Payment first = aPaymentDomain().orderId(orderId).amount(new BigDecimal("200.00")).build();
         PaymentEntity firstPayment = paymentRepository.save(first);
         Payment second = aPaymentDomain().orderId(orderId).amount(new BigDecimal("50.00")).build();
         PaymentEntity secondPayment = paymentRepository.save(second);
 
         //when
-        List<PaymentEntity> resultList = paymentRepository.findAllByOrderId(orderId);
+        List<PaymentEntity> resultList = paymentRepository.findAll(filter, size, offset);
 
         //then
         assertThat(resultList).hasSize(2);
@@ -146,9 +154,15 @@ public class PaymentIntegrationRepositoryTest {
     void findAllByOrderId_shouldReturnEmptyList_whenMultiplePaymentsNotExist() {
         //given
         Long orderId = 1L;
+        Integer size = 20;
+        Long offset = 0L;
+        PaymentFilterDto filter = PaymentFilterDto.builder()
+                .orderId(orderId)
+                .status(PaymentStatus.PENDING.name())
+                .build();
 
         //when
-        List<PaymentEntity> resultList = paymentRepository.findAllByOrderId(orderId);
+        List<PaymentEntity> resultList = paymentRepository.findAll(filter, size, offset);
 
         //then
         assertThat(resultList).isEmpty();
