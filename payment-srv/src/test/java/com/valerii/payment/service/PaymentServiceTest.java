@@ -150,7 +150,7 @@ public class PaymentServiceTest {
     }
 
     @Test
-    void findAll_shouldReturnPaymentsList_whenFilterByOrderId() {
+    void findAll_shouldReturnPaymentsList_whenFilterByOrderIdAndStatus() {
         Long orderId = 100L;
         Integer page = 0;
         Integer size = 20;

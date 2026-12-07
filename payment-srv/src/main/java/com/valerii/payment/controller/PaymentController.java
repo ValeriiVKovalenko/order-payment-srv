@@ -61,12 +61,12 @@ public class PaymentController {
             String status,
 
             @RequestParam(defaultValue = "0", required = false)
-            @Max(value = 0, message = "must be non negative")
+            @Min(value = 0, message = "must be non negative")
             Integer page,
 
             @RequestParam(defaultValue = "20" , required = false)
-            @Min(value = 1, message = "must be more than 1")
-            @Max(value = 100, message = "must be less than 100")
+            @Min(value = 1, message = "must be more than 0")
+            @Max(value = 100, message = "must be less than 101")
             Integer size)
     {
 

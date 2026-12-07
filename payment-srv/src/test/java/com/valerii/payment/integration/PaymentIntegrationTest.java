@@ -34,6 +34,7 @@ import java.util.Map;
 import static com.valerii.payment.model.PaymentTestData.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.comparesEqualTo;
+import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -138,31 +139,71 @@ public class PaymentIntegrationTest {
 
     @Test
     @Sql("/sql/payments/payments-50.sql")
-    void findAll_shouldReturnPaymentListResponse_whenOrderIdIsValid() throws Exception {
-        Long orderId = 20L;
-        String sqlCount = "SELECT count(*) FROM payments WHERE order_id = ?";
-        Long before = jdbcTemplate.queryForObject(sqlCount, Long.class, orderId);
-        assertThat(before).isEqualTo(2);
+    void findAll_shouldReturnPaymentListResponse_whenFilterByOrderIdAndStatus() throws Exception {
+        int page = 0;
+        int size = 20;
+        Long orderId = 30L;
+        String status = "FAILED";
+        String sqlCount = "SELECT count(*) FROM payments WHERE order_id = ? AND status = ?";
+        Long totalPayments = jdbcTemplate.queryForObject(sqlCount, Long.class, orderId, status);
+        assertThat(totalPayments).isEqualTo(2);
 
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/payments")
-                        .param("orderId", orderId.toString()))
+                        .param("orderId", String.valueOf(orderId))
+                        .param("status", status)
+                        .param("page", String.valueOf(page))
+                        .param("size", String.valueOf(size)))
                 .andExpect(status().isOk())
 
-                .andExpect(jsonPath("$.[0].id").value(30))
-                .andExpect(jsonPath("$.[0].orderId").value(orderId))
-                .andExpect(jsonPath("$.[0].currency").value("EUR"))
-                .andExpect(jsonPath("$.[0].status").value(PaymentStatus.SUCCEEDED.name()))
-                .andExpect(jsonPath("$.[0].amount", comparesEqualTo(252.40)))
-                .andExpect(jsonPath("$.[0].createdAt").exists())
-                .andExpect(jsonPath("$.[0].updatedAt").exists())
+                .andExpect(jsonPath("$.content[0].id").value(48))
+                .andExpect(jsonPath("$.content[0].orderId").value(orderId))
+                .andExpect(jsonPath("$.content[0].currency").value("USD"))
+                .andExpect(jsonPath("$.content[0].status").value(PaymentStatus.FAILED.name()))
+                .andExpect(jsonPath("$.content[0].amount", comparesEqualTo(376.10)))
+                .andExpect(jsonPath("$.content[0].createdAt").value("2026-01-02T08:40:00Z"))
+                .andExpect(jsonPath("$.content[0].updatedAt").value("2026-01-02T08:40:05Z"))
 
-                .andExpect(jsonPath("$.[1].id").value(29))
-                .andExpect(jsonPath("$.[1].orderId").value(orderId))
-                .andExpect(jsonPath("$.[1].currency").value("EUR"))
-                .andExpect(jsonPath("$.[1].status").value(PaymentStatus.FAILED.name()))
-                .andExpect(jsonPath("$.[1].amount", comparesEqualTo(252.40)))
-                .andExpect(jsonPath("$.[1].createdAt").exists())
-                .andExpect(jsonPath("$.[1].updatedAt").exists());
+                .andExpect(jsonPath("$.content[1].id").value(47))
+                .andExpect(jsonPath("$.content[1].orderId").value(orderId))
+                .andExpect(jsonPath("$.content[1].currency").value("USD"))
+                .andExpect(jsonPath("$.content[1].status").value(PaymentStatus.FAILED.name()))
+                .andExpect(jsonPath("$.content[1].amount", comparesEqualTo(376.10)))
+                .andExpect(jsonPath("$.content[1].createdAt").value("2026-01-02T08:30:00Z"))
+                .andExpect(jsonPath("$.content[1].updatedAt").value("2026-01-02T08:30:05Z"))
+
+                .andExpect(jsonPath("$.page").value(page))
+                .andExpect(jsonPath("$.size").value(size))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.hasPrevious").value(false));
+    }
+
+    @Test
+    @Sql("/sql/payments/payments-50.sql")
+    void findAll_shouldReturnEmptyPaymentListResponse_whenPageOutOfResult() throws Exception {
+        int page = 1;
+        int size = 20;
+        Long orderId = 30L;
+        String status = "FAILED";
+        String sqlCount = "SELECT count(*) FROM payments WHERE order_id = ? AND status = ?";
+        Long totalFailedPayments = jdbcTemplate.queryForObject(sqlCount, Long.class, orderId, status);
+        assertThat(totalFailedPayments).isEqualTo(2);
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/payments")
+                        .param("orderId", String.valueOf(orderId))
+                        .param("status", status)
+                        .param("page", String.valueOf(page))
+                        .param("size", String.valueOf(size)))
+                .andExpect(status().isOk())
+
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.page").value(page))
+                .andExpect(jsonPath("$.size").value(size))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.hasPrevious").value(true));
     }
 
     @ParameterizedTest(name = "status={0} should be accepted")
