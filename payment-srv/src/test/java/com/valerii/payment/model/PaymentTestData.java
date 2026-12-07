@@ -73,7 +73,7 @@ public final class PaymentTestData {
                 .page(0)
                 .size(20)
                 .totalElements(0L)
-                .totalPages(1L)
+                .totalPages(0L)
                 .hasPrevious(false)
                 .hasNext(false);
     }

@@ -206,6 +206,56 @@ public class PaymentIntegrationTest {
                 .andExpect(jsonPath("$.hasPrevious").value(true));
     }
 
+
+    @Test
+    @Sql("/sql/payments/payments-50.sql")
+    void findAll_shouldReturnPaymentListResponse_whenFilterByOrder() throws Exception {
+        int page = 0;
+        int size = 20;
+        Long orderId = 30L;
+        String sqlCount = "SELECT count(*) FROM payments WHERE order_id = ?";
+        Long totalPayments = jdbcTemplate.queryForObject(sqlCount, Long.class, orderId);
+        assertThat(totalPayments).isEqualTo(3);
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/payments")
+                        .param("orderId", String.valueOf(orderId))
+                        .param("page", String.valueOf(page))
+                        .param("size", String.valueOf(size)))
+                .andExpect(status().isOk())
+
+
+                .andExpect(jsonPath("$.content[0].id").value(49))
+                .andExpect(jsonPath("$.content[0].orderId").value(orderId))
+                .andExpect(jsonPath("$.content[0].currency").value("USD"))
+                .andExpect(jsonPath("$.content[0].status").value(PaymentStatus.SUCCEEDED.name()))
+                .andExpect(jsonPath("$.content[0].amount", comparesEqualTo(376.10)))
+                .andExpect(jsonPath("$.content[0].createdAt").value("2026-01-02T08:50:00Z"))
+                .andExpect(jsonPath("$.content[0].updatedAt").value("2026-01-02T08:50:05Z"))
+
+                .andExpect(jsonPath("$.content[1].id").value(48))
+                .andExpect(jsonPath("$.content[1].orderId").value(orderId))
+                .andExpect(jsonPath("$.content[1].currency").value("USD"))
+                .andExpect(jsonPath("$.content[1].status").value(PaymentStatus.FAILED.name()))
+                .andExpect(jsonPath("$.content[1].amount", comparesEqualTo(376.10)))
+                .andExpect(jsonPath("$.content[1].createdAt").value("2026-01-02T08:40:00Z"))
+                .andExpect(jsonPath("$.content[1].updatedAt").value("2026-01-02T08:40:05Z"))
+
+                .andExpect(jsonPath("$.content[2].id").value(47))
+                .andExpect(jsonPath("$.content[2].orderId").value(orderId))
+                .andExpect(jsonPath("$.content[2].currency").value("USD"))
+                .andExpect(jsonPath("$.content[2].status").value(PaymentStatus.FAILED.name()))
+                .andExpect(jsonPath("$.content[2].amount", comparesEqualTo(376.10)))
+                .andExpect(jsonPath("$.content[2].createdAt").value("2026-01-02T08:30:00Z"))
+                .andExpect(jsonPath("$.content[2].updatedAt").value("2026-01-02T08:30:05Z"))
+
+                .andExpect(jsonPath("$.page").value(page))
+                .andExpect(jsonPath("$.size").value(size))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.hasPrevious").value(false));
+    }
+
     @ParameterizedTest(name = "status={0} should be accepted")
     @ValueSource(strings = {"SUCCEEDED", "FAILED"})
     @Sql("/sql/payments/payments-50.sql")

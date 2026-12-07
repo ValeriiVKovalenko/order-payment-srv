@@ -239,6 +239,94 @@ public class PaymentServiceTest {
     }
 
     @Test
+    void findAll_shouldReturnPaymentsList_whenFilterByOrderId() {
+        Long orderId = 100L;
+        Integer page = 0;
+        Integer size = 20;
+        Long offset = 0L;
+        PaymentFilterDto filter = PaymentFilterDto.builder()
+                .orderId(orderId)
+                .build();
+
+        when(paymentRepository.findPaymentTotalElements(filter)).thenReturn(2L);
+
+        PaymentEntity firstPaymentEntity = aPaymentEntity()
+                .id(1L)
+                .orderId(orderId)
+                .amount(new BigDecimal("300.00"))
+                .status(PaymentStatus.PENDING.name())
+                .currency("USD")
+                .createdAt(OffsetDateTime.of(2026, 11, 25, 0, 0, 0, 0, ZoneOffset.UTC))
+                .updatedAt(OffsetDateTime.of(2026, 11, 25, 0, 0, 0, 0, ZoneOffset.UTC))
+                .build();
+        PaymentEntity secondPaymentEntity = aPaymentEntity()
+                .id(2L)
+                .orderId(orderId)
+                .amount(new BigDecimal("100.00"))
+                .status(PaymentStatus.FAILED.name())
+                .currency("USD")
+                .createdAt(OffsetDateTime.of(2026, 11, 26, 0, 0, 0, 0, ZoneOffset.UTC))
+                .updatedAt(OffsetDateTime.of(2026, 11, 26, 0, 0, 0, 0, ZoneOffset.UTC))
+                .build();
+        when(paymentRepository.findAll(filter, size, offset)).thenReturn(List.of(firstPaymentEntity, secondPaymentEntity));
+
+        Payment firstPayment = aPaymentDomain()
+                .id(1L)
+                .orderId(100L)
+                .amount(new BigDecimal("300.00"))
+                .status(PaymentStatus.PENDING)
+                .currency("USD")
+                .createdAt(OffsetDateTime.of(2026, 11, 25, 0, 0, 0, 0, ZoneOffset.UTC))
+                .updatedAt(OffsetDateTime.of(2026, 11, 25, 0, 0, 0, 0, ZoneOffset.UTC))
+                .build();
+        Payment secondPayment = aPaymentDomain()
+                .id(2L)
+                .orderId(100L)
+                .amount(new BigDecimal("100.00"))
+                .status(PaymentStatus.FAILED)
+                .currency("USD")
+                .createdAt(OffsetDateTime.of(2026, 11, 26, 0, 0, 0, 0, ZoneOffset.UTC))
+                .updatedAt(OffsetDateTime.of(2026, 11, 26, 0, 0, 0, 0, ZoneOffset.UTC))
+                .build();
+        when(paymentDomainMapper.toDomainList(List.of(firstPaymentEntity, secondPaymentEntity))).thenReturn(List.of(firstPayment, secondPayment));
+
+        PageData<Payment> result = paymentService.findAll(filter, page, size);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getContent()).hasSize(2);
+
+        Payment firstPaymentResult = result.getContent().stream().filter(payment -> payment.getId().equals(1L))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(firstPaymentResult).isNotNull();
+        assertThat(firstPayment.getId()).isEqualTo(firstPaymentResult.getId());
+        assertThat(firstPayment.getOrderId()).isEqualTo(firstPaymentResult.getOrderId());
+        assertThat(firstPayment.getCurrency()).isEqualTo(firstPaymentResult.getCurrency());
+        assertThat(firstPayment.getStatus()).isEqualTo(firstPaymentResult.getStatus());
+        assertThat(firstPayment.getCreatedAt()).isEqualTo(firstPaymentResult.getCreatedAt());
+        assertThat(firstPayment.getUpdatedAt()).isEqualTo(firstPaymentResult.getUpdatedAt());
+        assertThat(firstPayment.getAmount()).isEqualByComparingTo(firstPaymentResult.getAmount());
+
+        Payment secondPaymentResult = result.getContent().stream().filter(payment -> payment.getId().equals(2L))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(secondPaymentResult).isNotNull();
+        assertThat(secondPayment.getId()).isEqualTo(secondPaymentResult.getId());
+        assertThat(secondPayment.getOrderId()).isEqualTo(secondPaymentResult.getOrderId());
+        assertThat(secondPayment.getCurrency()).isEqualTo(secondPaymentResult.getCurrency());
+        assertThat(secondPayment.getStatus()).isEqualTo(secondPaymentResult.getStatus());
+        assertThat(secondPayment.getCreatedAt()).isEqualTo(secondPaymentResult.getCreatedAt());
+        assertThat(secondPayment.getUpdatedAt()).isEqualTo(secondPaymentResult.getUpdatedAt());
+        assertThat(secondPayment.getAmount()).isEqualByComparingTo(secondPaymentResult.getAmount());
+
+        verify(paymentRepository).findPaymentTotalElements(filter);
+        verify(paymentRepository).findAll(filter, size, offset);
+        verify(paymentDomainMapper).toDomainList(List.of(firstPaymentEntity, secondPaymentEntity));
+    }
+
+    @Test
     void findAll_shouldReturnEmptyList_whenEmptyResult() {
         Long orderId = 100L;
         Integer page = 0;

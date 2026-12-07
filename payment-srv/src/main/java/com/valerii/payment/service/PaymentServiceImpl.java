@@ -53,8 +53,10 @@ public class PaymentServiceImpl implements PaymentService {
     public PageData<Payment> findAll(PaymentFilterDto filter, Integer page, Integer size) {
         PageRequestParamDto pageRequestParam = new PageRequestParamDto(page, size);
 
-        PaymentStatus.fromString(filter.getStatus())
-                        .orElseThrow(() -> new InvalidPaymentStatusException(filter.getStatus()));
+        if (filter.getStatus() != null) {
+            PaymentStatus.fromString(filter.getStatus())
+                    .orElseThrow(() -> new InvalidPaymentStatusException(filter.getStatus()));
+        }
 
         Long totalElements = paymentRepository.findPaymentTotalElements(filter);
 
