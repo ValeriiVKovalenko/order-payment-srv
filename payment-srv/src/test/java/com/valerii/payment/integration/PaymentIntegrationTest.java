@@ -356,6 +356,30 @@ public class PaymentIntegrationTest {
                 .andExpect(jsonPath("$.hasPrevious").value(false));
     }
 
+
+    @ParameterizedTest(name = "status={0} should be rejected")
+    @ValueSource(strings = {"UNKNOWN", "pending", "succeeded", "failed", "Failed", "PENDING."})
+    @Sql("/sql/payments/payments-50.sql")
+    void findAll_shouldReturnBadRequest_whenStatusInvalid(String status) throws Exception {
+        int page = 0;
+        int size = 20;
+        Long orderId = 4L;
+        String errorMessage = "Status '" + status + "' is unknown";
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/payments")
+                        .param("orderId", String.valueOf(orderId))
+                        .param("status", status)
+                        .param("page", String.valueOf(page))
+                        .param("size", String.valueOf(size)))
+                .andExpect(status().isBadRequest())
+
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value(errorMessage))
+                .andExpect(jsonPath("$.path").value("/api/v1/payments"))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
     @ParameterizedTest(name = "status={0} should be accepted")
     @ValueSource(strings = {"SUCCEEDED", "FAILED"})
     @Sql("/sql/payments/payments-50.sql")
