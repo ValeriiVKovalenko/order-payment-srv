@@ -1,6 +1,6 @@
 # ROADMAP — order-payment-srv
 
-**Дата сверки:** 2026-12-02  
+**Дата сверки:** 2026-12-08  
 **Источник фактического состояния:** ветка `develop` и история Pull Requests репозитория.
 
 > Для задач, выполнявшихся в рамках согласованного PR workflow, статус `Done` означает, что соответствующий PR влит в `develop`. Исторические исключения для TASK-0 и TASK-1 указаны отдельно в таблице и правилах ниже. Merge не является подтверждением успешного запуска тестов в рамках последующего аудита.
@@ -31,6 +31,7 @@
 | TASK-19 | Organize Project Documentation| Done | PR #19, merged 2026-11-27 |
 | TASK-20 | Update Payment Status via REST API | Done | PR #20, merged 2026-11-28 |
 | TASK-21 | Payment status history | Done | PR #22, merged 2026-12-02 |
+| TASK-22 | Pagination and Filtering for Payments | Done | PR #24, merged 2026-12-08 |
 
 ### Историческое исключение: TASK-1
 
@@ -44,10 +45,10 @@ PR #1 не был влит в `develop` и не является подтвер�
 
 ## Текущее состояние
 
-После TASK-21 в `develop` присутствуют два Spring Boot сервиса:
+После TASK-22 в `develop` присутствуют два Spring Boot сервиса:
 
 - `order-srv` — API создания и управления заказами, включая получение списка, фильтрацию, пагинацию, переходы статусов и историю статусов;
-- `payment-srv` — persistence платежей, REST API создания и чтения платежей по ID платежа и ID заказа, изменения статуса платежа и получения истории его изменений.
+- `payment-srv` — persistence платежей, REST API создания и чтения платежей по ID платежа, изменения статуса и получения истории его изменений. Получение списка платежей поддерживает фильтрацию по `orderId` и `status`, offset pagination и pagination metadata в ответе.
 
 Для `payment-srv` история статусов сохраняется в `payment_status_history` в одной транзакции с изменением статуса платежа. Также настроен GitHub Actions CI workflow, выполняющий `./gradlew clean build` для соответствующих push и pull request событий.
 

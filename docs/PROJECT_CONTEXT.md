@@ -1,9 +1,9 @@
 # PROJECT CONTEXT — order-payment-srv
 
-**Дата сверки:** 2026-12-02  
+**Дата сверки:** 2026-12-08  
 **Репозиторий:** https://github.com/ValeriiVKovalenko/order-payment-srv  
 **Ветка для проверки фактической реализации:** `develop`  
-**Состояние:** после TASK-21
+**Состояние:** после TASK-22
 
 > Документ фиксирует состояние, подтверждённое по коду и конфигурации `develop` на дату сверки. При последующей работе сначала проверяй актуальный код. Наличие merged PR или тестовых классов не означает, что тесты повторно запускались в рамках аудита.
 
@@ -232,13 +232,16 @@ payment-srv — отдельное Spring Boot приложение с собс�
 - `service/PaymentService`, `PaymentServiceImpl` — use cases создания платежа, получения платежей, изменения статуса и получения истории статусов;
 - `repository/PaymentRepository`, `PaymentRepositoryImpl` — persistence платежей и истории статусов через `NamedParameterJdbcTemplate`;
 - `model/domain/Payment` — доменная модель;
+- `model/domain/PageData<T>` — доменная модель страницы с content и pagination metadata;
 - `model/entity/PaymentEntity` — persistence-модель платежа;
 - `model/entity/PaymentStatusHistoryEntity` — persistence-модель записи истории статуса;
 - `model/domain/PaymentStatusHistory` — доменная модель записи истории статуса;
 - `model/enums/PaymentStatus` — статусы платежа;
 - `model/command/CreatePaymentCommand` — команда создания;
-- `model/request`, `model/response` — REST DTO;
-- `mapper` — преобразование request DTO, command, domain и response DTO;
+- `model/filter/PaymentFilterDto` — фильтры получения платежей по `orderId` и `status`;
+- `model/request/PageRequestParamDto` — параметры страницы и вычисление offset;
+- `model/request`, `model/response` — REST DTO, включая `PageResponseDto<T>`;
+- `mapper` — преобразование request DTO, command, domain и response DTO; `PageResponseMapper` преобразует `PageData<T>` в `PageResponseDto<T>`;
 - `exception` / `exceptionhandler` — ошибки и HTTP error mapping;
 - `resources/db/migration` — Flyway migrations.
 
@@ -283,7 +286,8 @@ payment-srv — отдельное Spring Boot приложение с собс�
 
 - `save(Payment payment)` — сохраняет платёж и возвращает `PaymentEntity`;
 - `findById(Long id)` — возвращает `Optional<PaymentEntity>`;
-- `findAllByOrderId(Long orderId)` — возвращает список платежей заказа;
+- `findAll(PaymentFilterDto filter, Integer size, Long offset)` — возвращает страницу платежей с учётом фильтра и параметров SQL-пагинации;
+- `findPaymentTotalElements(PaymentFilterDto filter)` — возвращает общее количество платежей, соответствующих фильтру;
 - `findStatusById(Long id)` — читает текущий статус платежа с блокировкой строки через `SELECT ... FOR UPDATE`;
 - `updateStatusById(Long id, String status)` — обновляет статус платежа и `updated_at`;
 - `saveStatusHistory(Long id, String oldStatus, String newStatus)` — сохраняет запись о реальном изменении статуса;
@@ -294,7 +298,9 @@ payment-srv — отдельное Spring Boot приложение с собс�
 
 Реализация использует `NamedParameterJdbcTemplate` и PostgreSQL SQL. Для вставки платежа используется `INSERT ... RETURNING`, чтобы получить запись с generated ID и временными полями.
 
-Список платежей сортируется по `created_at DESC, id DESC`. История статусов сортируется по `changed_at DESC, id DESC`.
+Для получения списка платежей `PaymentRepositoryImpl` формирует общую WHERE-часть из доступных условий `order_id` и `status`. Эта часть используется и в SELECT-запросе, и в COUNT-запросе, чтобы общее количество соответствовало применённым фильтрам. Выборка страницы использует `LIMIT :size OFFSET :offset`.
+
+Список платежей сортируется по `created_at DESC, id DESC`; история статусов — по `changed_at DESC, id DESC`.
 
 ### 7.3. REST API `payment-srv`
 
@@ -304,7 +310,7 @@ payment-srv — отдельное Spring Boot приложение с собс�
 |---|---|---|
 | POST | `/api/v1/payments` | Создать платёж |
 | GET | `/api/v1/payments/{id}` | Получить платёж по ID |
-| GET | `/api/v1/payments?orderId={orderId}` | Получить платежи по ID заказа |
+| GET | `/api/v1/payments` | Получить страницу платежей с фильтрацией |
 | PATCH | `/api/v1/payments/{id}/status` | Изменить статус платежа |
 | GET | `/api/v1/payments/{id}/status-history` | Получить историю изменения статусов платежа |
 
@@ -322,11 +328,40 @@ payment-srv — отдельное Spring Boot приложение с собс�
 
 `GET /api/v1/payments/{id}` принимает положительный ID. Успех возвращает `200 OK` с `PaymentResponseDto`; отсутствие платежа обрабатывается как `404 Not Found`. Некорректный ID возвращает `400 Bad Request`.
 
-**Получение платежей по Order ID**
+**Получение платежей с фильтрацией и пагинацией**
 
-`GET /api/v1/payments?orderId={orderId}` требует положительный `orderId`. Возвращает `200 OK` со списком платежей. Если платежей для заказа нет, возвращается пустой список. Некорректный или отсутствующий параметр обрабатывается как `400 Bad Request`.
+`GET /api/v1/payments` возвращает `PageResponseDto<PaymentResponseDto>`.
 
-Поля `PaymentResponseDto`: `id`, `orderId`, `amount`, `currency`, `status`, `createdAt`, `updatedAt`.
+Параметры запроса:
+
+| Параметр | Обязательный | Значение по умолчанию | Ограничения |
+|---|---|---|---|
+| `orderId` | Да | — | Положительный `Long` |
+| `status` | Нет | — | `PENDING`, `SUCCEEDED` или `FAILED`; значение должно точно совпадать с именем enum, регистр учитывается |
+| `page` | Нет | `0` | Неотрицательное целое число; нумерация с нуля |
+| `size` | Нет | `20` | Целое число от `1` до `100` включительно |
+
+Пример запроса:
+
+```http
+GET /api/v1/payments?orderId=123&status=SUCCEEDED&page=0&size=20
+```
+
+`orderId` обязателен. Если `status` не передан, платежи выбираются без фильтра по статусу. Неизвестное значение статуса, в том числе с другим регистром, приводит к `400 Bad Request`. Отсутствующий или некорректный `orderId`, отрицательный `page`, а также `size` вне диапазона `1..100` также приводят к `400 Bad Request`.
+
+Ответ `200 OK` содержит поля:
+
+- `content` — список `PaymentResponseDto` текущей страницы;
+- `page` — номер страницы;
+- `size` — размер страницы;
+- `totalElements` — общее количество записей, соответствующих фильтру;
+- `totalPages` — общее количество страниц;
+- `hasNext` — наличие следующей страницы;
+- `hasPrevious` — признак предыдущей страницы (`page > 0`).
+
+Если подходящих платежей нет, возвращается `200 OK` с пустым `content` и нулевыми `totalElements` и `totalPages`. Если запрошенная страница выходит за пределы результата, возвращается `200 OK` с пустым `content` и рассчитанными pagination metadata.
+
+Поля элемента `content` (`PaymentResponseDto`): `id`, `orderId`, `amount`, `currency`, `status`, `createdAt`, `updatedAt`.
 
 **Изменение статуса платежа**
 
@@ -406,9 +441,10 @@ Flyway migrations находятся в `payment-srv/src/main/resources/db/migra
 
 - `FlywayMigrationTest` — проверка Flyway migrations;
 - `PaymentIntegrationRepositoryTest` — integration tests repository;
-- `PaymentControllerTest` — REST endpoints и validation;
-- `PaymentServiceTest` — service layer;
-- `PaymentIntegrationTest` — integration tests сценариев создания, получения платежей и изменения статуса;
+- `PaymentControllerTest` — REST endpoints и validation, включая параметры фильтрации и пагинации, response metadata и ограничения `page`/`size`;
+- `PaymentServiceTest` — service layer, включая получение платежей с фильтром по `orderId` и `status`, без фильтра по статусу и при пустом результате;
+- `PaymentIntegrationTest` — integration tests сценариев создания и получения платежей, фильтрации по статусу и `orderId`, пагинации (включая вторую страницу и страницу за пределами результата), а также изменения статуса;
+- `PageDataTest` — проверка расчёта pagination metadata для пустого результата, результатов меньше и равных размеру страницы, первой, промежуточной и последней страниц, а также страницы за пределами результата;
 - `PaymentTestData` — тестовые данные;
 - `PaymentServiceConcurrencyIntegrationTest` — проверка конкурентного изменения статуса платежа;
 - repository tests покрывают сохранение и чтение истории статусов;
