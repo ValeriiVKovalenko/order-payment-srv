@@ -16,7 +16,7 @@ public enum PaymentStatus {
         }
 
         return Arrays.stream(values())
-                .filter(status -> status.name().equalsIgnoreCase(request.trim()))
+                .filter(status -> status.name().equals(request))
                 .findFirst();
     }
 

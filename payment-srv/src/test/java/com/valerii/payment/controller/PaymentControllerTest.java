@@ -8,9 +8,11 @@ import com.valerii.payment.mapper.PaymentCommandMapper;
 import com.valerii.payment.mapper.PaymentResponseMapper;
 import com.valerii.payment.mapper.PaymentStatusHistoryResponseMapper;
 import com.valerii.payment.model.command.CreatePaymentCommand;
+import com.valerii.payment.model.domain.PageData;
 import com.valerii.payment.model.domain.Payment;
 import com.valerii.payment.model.domain.PaymentStatusHistory;
 import com.valerii.payment.model.enums.PaymentStatus;
+import com.valerii.payment.model.filter.PaymentFilterDto;
 import com.valerii.payment.model.request.CreatePaymentRequestDto;
 import com.valerii.payment.model.request.UpdateStatusRequestDto;
 import com.valerii.payment.model.response.PaymentResponseDto;
@@ -323,9 +325,14 @@ public class PaymentControllerTest {
     }
 
     @Test
-    void findAll_shouldReturnPaymentList_whenOrderIdIsValid() throws Exception {
-
+    void findAll_shouldReturnPaymentListWithDifferentStatus_whenFilterOnlyByOrderId() throws Exception {
+        int page = 0;
+        int size = 20;
         Long orderId = 100L;
+        PaymentFilterDto filter = PaymentFilterDto.builder()
+                .orderId(orderId)
+                .build();
+
         Payment firstPayment = aPaymentDomain()
                 .id(1L)
                 .orderId(100L)
@@ -338,15 +345,63 @@ public class PaymentControllerTest {
         Payment secondPayment = aPaymentDomain()
                 .id(2L)
                 .orderId(100L)
+                .amount(new BigDecimal("500.00"))
+                .status(PaymentStatus.FAILED)
+                .currency("USD")
+                .createdAt(OffsetDateTime.of(2026, 12, 4, 0, 0, 0, 0, ZoneOffset.UTC))
+                .updatedAt(OffsetDateTime.of(2026, 12, 4, 0, 0, 0, 0, ZoneOffset.UTC))
+                .build();
+        Payment thirdPayment = aPaymentDomain()
+                .id(3L)
+                .orderId(100L)
                 .amount(new BigDecimal("100.00"))
                 .status(PaymentStatus.SUCCEEDED)
                 .currency("USD")
-                .createdAt(OffsetDateTime.of(2026, 11, 26, 0, 0, 0, 0, ZoneOffset.UTC))
-                .updatedAt(OffsetDateTime.of(2026, 11, 26, 0, 0, 0, 0, ZoneOffset.UTC))
+                .createdAt(OffsetDateTime.of(2026, 12, 1, 0, 0, 0, 0, ZoneOffset.UTC))
+                .updatedAt(OffsetDateTime.of(2026, 12, 1, 0, 0, 0, 0, ZoneOffset.UTC))
                 .build();
-        when(paymentService.findAll(orderId)).thenReturn(List.of(firstPayment, secondPayment));
+        PageData<Payment> paymentPageData = PageData.<Payment>builder()
+                .content(List.of(thirdPayment, secondPayment, firstPayment))
+                .page(page)
+                .size(size)
+                .totalElements(3L)
+                .totalPages(1L)
+                .hasNext(false)
+                .hasPrevious(false)
+                .build();
+        when(paymentService.findAll(filter, page, size)).thenReturn(paymentPageData);
 
         PaymentResponseDto firstResponse = aPaymentResponseDto()
+                .id(3L)
+                .orderId(100L)
+                .amount(new BigDecimal("100.00"))
+                .status(PaymentStatus.SUCCEEDED)
+                .currency("USD")
+                .createdAt(OffsetDateTime.of(2026, 12, 1, 0, 0, 0, 0, ZoneOffset.UTC))
+                .updatedAt(OffsetDateTime.of(2026, 12, 1, 0, 0, 0, 0, ZoneOffset.UTC))
+                .build();
+        Payment firstPaymentToMap = paymentPageData.getContent().stream()
+                .filter(response -> response.getId().equals(3L))
+                .findFirst()
+                .orElseThrow();
+        when(paymentResponseMapper.toResponseDto(firstPaymentToMap)).thenReturn(firstResponse);
+
+        Payment secondPaymentToMap = paymentPageData.getContent().stream()
+                .filter(response -> response.getId().equals(2L))
+                .findFirst()
+                .orElseThrow();
+        PaymentResponseDto secondResponse = aPaymentResponseDto()
+                .id(2L)
+                .orderId(100L)
+                .amount(new BigDecimal("500.00"))
+                .status(PaymentStatus.FAILED)
+                .currency("USD")
+                .createdAt(OffsetDateTime.of(2026, 12, 4, 0, 0, 0, 0, ZoneOffset.UTC))
+                .updatedAt(OffsetDateTime.of(2026, 12, 4, 0, 0, 0, 0, ZoneOffset.UTC))
+                .build();
+        when(paymentResponseMapper.toResponseDto(secondPaymentToMap)).thenReturn(secondResponse);
+
+        PaymentResponseDto thirdResponse = aPaymentResponseDto()
                 .id(1L)
                 .orderId(100L)
                 .amount(new BigDecimal("300.00"))
@@ -355,37 +410,157 @@ public class PaymentControllerTest {
                 .createdAt(OffsetDateTime.of(2026, 11, 25, 0, 0, 0, 0, ZoneOffset.UTC))
                 .updatedAt(OffsetDateTime.of(2026, 11, 25, 0, 0, 0, 0, ZoneOffset.UTC))
                 .build();
+        Payment thirdPaymentToMap = paymentPageData.getContent().stream()
+                .filter(response -> response.getId().equals(1L))
+                .findFirst()
+                .orElseThrow();
+        when(paymentResponseMapper.toResponseDto(thirdPaymentToMap)).thenReturn(thirdResponse);
+
+        when(paymentResponseMapper.toResponseDtoList(List.of(firstPayment)))
+                .thenReturn(List.of(thirdResponse));
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/payments")
+                        .param("orderId", "100")
+                        .param("page", "0")
+                        .param("size", "20"))
+                .andExpect(status().isOk())
+
+                .andExpect(jsonPath("$.content[0].id").value(3))
+                .andExpect(jsonPath("$.content[0].orderId").value(100L))
+                .andExpect(jsonPath("$.content[0].amount", comparesEqualTo(100.0)))
+                .andExpect(jsonPath("$.content[0].currency").value("USD"))
+                .andExpect(jsonPath("$.content[0].status").value(PaymentStatus.SUCCEEDED.name()))
+                .andExpect(jsonPath("$.content[0].createdAt").value("2026-12-01T00:00:00Z"))
+                .andExpect(jsonPath("$.content[0].updatedAt").value("2026-12-01T00:00:00Z"))
+
+                .andExpect(jsonPath("$.content[1].id").value(2))
+                .andExpect(jsonPath("$.content[1].orderId").value(100L))
+                .andExpect(jsonPath("$.content[1].amount", comparesEqualTo(500.0)))
+                .andExpect(jsonPath("$.content[1].currency").value("USD"))
+                .andExpect(jsonPath("$.content[1].status").value(PaymentStatus.FAILED.name()))
+                .andExpect(jsonPath("$.content[1].createdAt").value("2026-12-04T00:00:00Z"))
+                .andExpect(jsonPath("$.content[1].updatedAt").value("2026-12-04T00:00:00Z"))
+
+                .andExpect(jsonPath("$.content[2].id").value(1))
+                .andExpect(jsonPath("$.content[2].orderId").value(100L))
+                .andExpect(jsonPath("$.content[2].amount", comparesEqualTo(300.0)))
+                .andExpect(jsonPath("$.content[2].currency").value("USD"))
+                .andExpect(jsonPath("$.content[2].status").value(PaymentStatus.PENDING.name()))
+                .andExpect(jsonPath("$.content[2].createdAt").value("2026-11-25T00:00:00Z"))
+                .andExpect(jsonPath("$.content[2].updatedAt").value("2026-11-25T00:00:00Z"))
+
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.hasPrevious").value(false));
+    }
+
+
+    @Test
+    void findAll_shouldReturnPaymentList_whenFilterByOrderIdAndStatus() throws Exception {
+        int page = 0;
+        int size = 20;
+        Long orderId = 100L;
+        String status = PaymentStatus.PENDING.name();
+        PaymentFilterDto filter = PaymentFilterDto.builder()
+                .orderId(orderId)
+                .status(status)
+                .build();
+
+        Payment firstPayment = aPaymentDomain()
+                .id(1L)
+                .orderId(100L)
+                .amount(new BigDecimal("300.00"))
+                .status(PaymentStatus.PENDING)
+                .currency("USD")
+                .createdAt(OffsetDateTime.of(2026, 12, 25, 0, 0, 0, 0, ZoneOffset.UTC))
+                .updatedAt(OffsetDateTime.of(2026, 12, 25, 0, 0, 0, 0, ZoneOffset.UTC))
+                .build();
+        Payment secondPayment = aPaymentDomain()
+                .id(2L)
+                .orderId(100L)
+                .amount(new BigDecimal("500.00"))
+                .status(PaymentStatus.PENDING)
+                .currency("USD")
+                .createdAt(OffsetDateTime.of(2026, 11, 25, 0, 0, 0, 0, ZoneOffset.UTC))
+                .updatedAt(OffsetDateTime.of(2026, 11, 25, 0, 0, 0, 0, ZoneOffset.UTC))
+                .build();
+        PageData<Payment> paymentPageData = PageData.<Payment>builder()
+                .content(List.of(firstPayment, secondPayment))
+                .page(page)
+                .size(size)
+                .totalElements(2L)
+                .totalPages(1L)
+                .hasNext(false)
+                .hasPrevious(false)
+                .build();
+        when(paymentService.findAll(filter, page, size)).thenReturn(paymentPageData);
+
+        PaymentResponseDto firstResponse = aPaymentResponseDto()
+                .id(1L)
+                .orderId(100L)
+                .amount(new BigDecimal("300.00"))
+                .status(PaymentStatus.PENDING)
+                .currency("USD")
+                .createdAt(OffsetDateTime.of(2026, 12, 25, 0, 0, 0, 0, ZoneOffset.UTC))
+                .updatedAt(OffsetDateTime.of(2026, 12, 25, 0, 0, 0, 0, ZoneOffset.UTC))
+                .build();
+        Payment firstPaymentToMap = paymentPageData.getContent().stream()
+                .filter(payment -> payment.getId().equals(1L))
+                .findFirst()
+                .orElseThrow();
+        when(paymentResponseMapper.toResponseDto(firstPaymentToMap)).thenReturn(firstResponse);
+
         PaymentResponseDto secondResponse = aPaymentResponseDto()
                 .id(2L)
                 .orderId(100L)
-                .amount(new BigDecimal("100.00"))
-                .status(PaymentStatus.SUCCEEDED)
+                .amount(new BigDecimal("500.00"))
+                .status(PaymentStatus.PENDING)
                 .currency("USD")
-                .createdAt(OffsetDateTime.of(2026, 11, 26, 0, 0, 0, 0, ZoneOffset.UTC))
-                .updatedAt(OffsetDateTime.of(2026, 11, 26, 0, 0, 0, 0, ZoneOffset.UTC))
+                .createdAt(OffsetDateTime.of(2026, 11, 25, 0, 0, 0, 0, ZoneOffset.UTC))
+                .updatedAt(OffsetDateTime.of(2026, 11, 25, 0, 0, 0, 0, ZoneOffset.UTC))
                 .build();
+        Payment secondPaymentToMap = paymentPageData.getContent().stream()
+                .filter(payment -> payment.getId().equals(2L))
+                .findFirst()
+                .orElseThrow();
+        when(paymentResponseMapper.toResponseDto(secondPaymentToMap)).thenReturn(secondResponse);
+
         when(paymentResponseMapper.toResponseDtoList(List.of(firstPayment, secondPayment)))
                 .thenReturn(List.of(firstResponse, secondResponse));
 
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/payments")
-                        .param("orderId", "100"))
+                        .param("orderId", "100")
+                        .param("status", "PENDING")
+                        .param("page", "0")
+                        .param("size", "20"))
                 .andExpect(status().isOk())
 
-                .andExpect(jsonPath("$.[0].id").value(1))
-                .andExpect(jsonPath("$.[0].orderId").value(100L))
-                .andExpect(jsonPath("$.[0].amount", comparesEqualTo(300.0)))
-                .andExpect(jsonPath("$.[0].currency").value("USD"))
-                .andExpect(jsonPath("$.[0].status").value(PaymentStatus.PENDING.name()))
-                .andExpect(jsonPath("$.[0].createdAt").value("2026-11-25T00:00:00Z"))
-                .andExpect(jsonPath("$.[0].updatedAt").value("2026-11-25T00:00:00Z"))
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.content[0].id").value(1))
+                .andExpect(jsonPath("$.content[0].orderId").value(100L))
+                .andExpect(jsonPath("$.content[0].amount", comparesEqualTo(300.0)))
+                .andExpect(jsonPath("$.content[0].currency").value("USD"))
+                .andExpect(jsonPath("$.content[0].status").value(PaymentStatus.PENDING.name()))
+                .andExpect(jsonPath("$.content[0].createdAt").value("2026-12-25T00:00:00Z"))
+                .andExpect(jsonPath("$.content[0].updatedAt").value("2026-12-25T00:00:00Z"))
 
-                .andExpect(jsonPath("$.[1].id").value(2))
-                .andExpect(jsonPath("$.[1].orderId").value(100L))
-                .andExpect(jsonPath("$.[1].amount", comparesEqualTo(100.0)))
-                .andExpect(jsonPath("$.[1].currency").value("USD"))
-                .andExpect(jsonPath("$.[1].status").value(PaymentStatus.SUCCEEDED.name()))
-                .andExpect(jsonPath("$.[1].createdAt").value("2026-11-26T00:00:00Z"))
-                .andExpect(jsonPath("$.[1].updatedAt").value("2026-11-26T00:00:00Z"));
+                .andExpect(jsonPath("$.content[1].id").value(2))
+                .andExpect(jsonPath("$.content[1].orderId").value(100L))
+                .andExpect(jsonPath("$.content[1].amount", comparesEqualTo(500.0)))
+                .andExpect(jsonPath("$.content[1].currency").value("USD"))
+                .andExpect(jsonPath("$.content[1].status").value(PaymentStatus.PENDING.name()))
+                .andExpect(jsonPath("$.content[1].createdAt").value("2026-11-25T00:00:00Z"))
+                .andExpect(jsonPath("$.content[1].updatedAt").value("2026-11-25T00:00:00Z"))
+
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.hasPrevious").value(false));
     }
 
     @Test
@@ -401,17 +576,85 @@ public class PaymentControllerTest {
                 .andExpect(jsonPath("$.timestamp").exists());
     }
 
+    @ParameterizedTest(name = "page={0} should be rejected")
+    @ValueSource(ints = {-100, -1, -1000})
+    void findAll_shouldReturnBadRequest_whenPageIsNegative(int page) throws Exception {
+        String errorMessage = "page: must be non negative";
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/payments")
+                        .param("orderId", "100")
+                        .param("status", "PENDING")
+                        .param("page", String.valueOf(page))
+                        .param("size", "20"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value(errorMessage))
+                .andExpect(jsonPath("$.path").value("/api/v1/payments"))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
+    @ParameterizedTest(name = "size={0} should be rejected")
+    @ValueSource(ints = {-100, -1, -1000, 0})
+    void findAll_shouldReturnBadRequest_whenSizeIsNegative(int size) throws Exception {
+        String errorMessage = "size: must be more than 0";
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/payments")
+                        .param("orderId", "100")
+                        .param("status", "PENDING")
+                        .param("page", "0")
+                        .param("size", String.valueOf(size)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value(errorMessage))
+                .andExpect(jsonPath("$.path").value("/api/v1/payments"))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
+
+    @ParameterizedTest(name = "size={0} should be rejected")
+    @ValueSource(ints = {101, 120, 1000})
+    void findAll_shouldReturnBadRequest_whenSizeIsExceeds(int size) throws Exception {
+        String errorMessage = "size: must be less than 101";
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/payments")
+                        .param("orderId", "100")
+                        .param("status", "PENDING")
+                        .param("page", "0")
+                        .param("size", String.valueOf(size)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value(errorMessage))
+                .andExpect(jsonPath("$.path").value("/api/v1/payments"))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
     @Test
-    void findAll_shouldReturnEmptyPaymentList() throws Exception {
+    void findAll_shouldReturnEmptyPaymentList_whenResultIsEmpty() throws Exception {
+        int page = 0;
+        int size = 20;
         Long orderId = 100L;
-        when(paymentService.findAll(orderId)).thenReturn(emptyList());
+        PaymentFilterDto filter = PaymentFilterDto.builder()
+                .orderId(orderId)
+                .build();
+        PageData<Payment> paymentPageData = aPaymentPageData(emptyList()).build();
+        when(paymentService.findAll(filter, page, size)).thenReturn(paymentPageData);
 
         when(paymentResponseMapper.toResponseDtoList(emptyList())).thenReturn(emptyList());
 
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/payments")
-                        .param("orderId", "100"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(0)));
+                        .param("orderId", "100")
+                        .param("page", "0")
+                        .param("size", "20"))
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.totalPages").value(0))
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.hasPrevious").value(false));
     }
 
     @ParameterizedTest(name = "orderId={0} should be rejected")

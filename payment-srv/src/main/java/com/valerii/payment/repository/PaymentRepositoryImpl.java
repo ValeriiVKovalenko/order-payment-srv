@@ -3,6 +3,7 @@ package com.valerii.payment.repository;
 import com.valerii.payment.model.domain.Payment;
 import com.valerii.payment.model.entity.PaymentEntity;
 import com.valerii.payment.model.entity.PaymentStatusHistoryEntity;
+import com.valerii.payment.model.filter.PaymentFilterDto;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -12,6 +13,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,6 +21,9 @@ import java.util.Optional;
 @Repository
 @RequiredArgsConstructor
 public class PaymentRepositoryImpl implements PaymentRepository {
+
+    private static final String PAYMENTS_FROM = "FROM payments";
+
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
     private static final RowMapper<PaymentEntity> PAYMENT_ROW_MAPPER = (rs, rowNum) -> {
@@ -72,14 +77,21 @@ public class PaymentRepositoryImpl implements PaymentRepository {
     }
 
     @Override
-    public List<PaymentEntity> findAllByOrderId(Long orderId) {
-        MapSqlParameterSource params = new MapSqlParameterSource("orderId", orderId);
-        String sql = """
-                SELECT id, order_id, amount, currency, status, created_at, updated_at
-                FROM payments
-                WHERE order_id = :orderId
-                ORDER BY created_at DESC, id DESC
-                """;
+    public List<PaymentEntity> findAll(PaymentFilterDto filter, Integer size, Long offset) {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("size", size)
+                .addValue("offset", offset);
+        String sql = "SELECT id, "
+                + "order_id, "
+                + "amount, "
+                + "currency, "
+                + "status, "
+                + "created_at, "
+                + "updated_at "
+                + PAYMENTS_FROM + buildWhereClause(filter, params)
+                + " ORDER BY created_at DESC, id DESC "
+                + "LIMIT :size OFFSET :offset";
+
         return jdbcTemplate.query(sql, params, PAYMENT_ROW_MAPPER);
     }
 
@@ -148,5 +160,28 @@ public class PaymentRepositoryImpl implements PaymentRepository {
                 ORDER BY changed_at DESC, id DESC
                 """;
         return jdbcTemplate.query(sql, params, PAYMENT_STATUS_HISTORY_ROW_MAPPER);
+    }
+
+    @Override
+    public Long findPaymentTotalElements(PaymentFilterDto filter) {
+        MapSqlParameterSource params = new MapSqlParameterSource();
+        String sql = "SELECT count(*) " + PAYMENTS_FROM + buildWhereClause(filter, params);
+
+        return jdbcTemplate.queryForObject(sql, params, Long.class);
+    }
+
+    private String buildWhereClause(PaymentFilterDto filter, MapSqlParameterSource params) {
+        List<String> conditions = new ArrayList<>();
+        if (filter.getOrderId() != null) {
+            conditions.add("order_id = :orderId");
+            params.addValue("orderId", filter.getOrderId());
+        }
+
+        if (filter.getStatus() != null) {
+            conditions.add("status = :status");
+            params.addValue("status", filter.getStatus());
+        }
+
+        return conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
     }
 }

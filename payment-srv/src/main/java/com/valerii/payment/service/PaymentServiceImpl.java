@@ -11,7 +11,10 @@ import com.valerii.payment.model.domain.PaymentStatusHistory;
 import com.valerii.payment.model.entity.PaymentEntity;
 import com.valerii.payment.model.entity.PaymentStatusHistoryEntity;
 import com.valerii.payment.model.enums.PaymentStatus;
+import com.valerii.payment.model.filter.PaymentFilterDto;
+import com.valerii.payment.model.request.PageRequestParamDto;
 import com.valerii.payment.model.request.UpdateStatusRequestDto;
+import com.valerii.payment.model.domain.PageData;
 import com.valerii.payment.repository.PaymentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,9 +50,21 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
-    public List<Payment> findAll(Long orderId) {
-        List<PaymentEntity> entities = paymentRepository.findAllByOrderId(orderId);
-        return paymentDomainMapper.toDomainList(entities);
+    public PageData<Payment> findAll(PaymentFilterDto filter, Integer page, Integer size) {
+        PageRequestParamDto pageRequestParam = new PageRequestParamDto(page, size);
+
+        if (filter.getStatus() != null) {
+            PaymentStatus.fromString(filter.getStatus())
+                    .orElseThrow(() -> new InvalidPaymentStatusException(filter.getStatus()));
+        }
+
+        Long totalElements = paymentRepository.findPaymentTotalElements(filter);
+
+        List<PaymentEntity> entities =
+                paymentRepository.findAll(filter, pageRequestParam.getSize(), pageRequestParam.getOffset());
+        List<Payment> domainList = paymentDomainMapper.toDomainList(entities);
+
+        return PageData.of(domainList, pageRequestParam.getSize(), pageRequestParam.getPage(), totalElements);
     }
 
     @Override
